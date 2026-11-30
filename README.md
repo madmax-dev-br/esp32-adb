@@ -41,18 +41,39 @@ Mac  ── localhost:8080 (seu servidor)
    ```bash
    cd firmware && pio run -t upload
    ```
-2. **Conectar o celular** ao Wi-Fi `ESP32-ADB-TUNEL` (senha padrão `adbtunel`).
-   Se aparecer "sem internet", mantenha a conexão.
-3. **Ligar o túnel:**
+2. **Plugar o celular** no computador por USB, com a depuração USB ativa e o modo
+   "Transferência de arquivos". O cabo precisa ser de dados.
+3. **Ligar o túnel**, em qualquer computador:
    ```bash
    ./start.sh
    ```
-4. **Subir o servidor no Mac** na porta 8080. Para a página de teste:
-   ```bash
-   cd server && python3 -m http.server 8080 --bind 127.0.0.1
-   ```
-5. **Em outro dispositivo**, conecte no `ESP32-ADB-TUNEL` e abra `http://192.168.4.1:8080`.
+   O script verifica e corrige cada peça e mostra ✔ ou ✘ em cada uma:
+   - celular no adb;
+   - servidor na 8080 (se não houver, sobe a página de teste de `server/`);
+   - `adb reverse`;
+   - porta acessível pelo Wi-Fi (se não for, liga o relay `nc`);
+   - celular no Wi-Fi do ESP32 (se não estiver, abre as configurações de Wi-Fi para você escolher a rede).
+
+   No fim, faz um teste ponta a ponta. Depois **fica vigiando** e refaz o
+   `adb reverse` se o cabo for replugado. Para só configurar e sair, use `./start.sh --once`.
+   Para outro servidor/porta: `PORT=3000 ./start.sh`. Se a porta mudar, o firmware também precisa mudar.
+4. **Em outro dispositivo**, conecte no `ESP32-ADB-TUNEL` (senha padrão `adbtunel`)
+   e abra `http://192.168.4.1:8080`.
    No iPhone, se aparecer a tela de portal, toque em *Cancelar* → *Usar Sem Internet*.
+
+## Não funcionou em outro computador?
+
+Rode `./start.sh` nele. Os motivos mais comuns:
+- **`adb reverse` sumiu.** Ele é apagado sempre que o cabo sai ou o adb reinicia,
+  e precisa ser refeito em cada computador. O `start.sh` faz isso e vigia.
+- **O celular saiu do Wi-Fi do ESP32.** O Android troca sozinho para uma rede salva com
+  internet (Wi-Fi da empresa, de casa). Mantenha o celular no `ESP32-ADB-TUNEL`, ou "esqueça"
+  as outras redes durante o uso.
+- **Nada escutando na 8080** do computador novo.
+- **Celular não aparece no adb:** cabo só de carga, hub USB sem dados, depuração USB
+  não autorizada naquele computador (aceite o aviso no celular) ou adb bloqueado pela TI.
+- **Mensagem `ESP32: celular com adb reverse nao encontrado`** no navegador: o ESP32 está
+  funcionando, mas não achou o celular na rede dele.
 
 ## Configuração
 
@@ -75,11 +96,9 @@ Log do ESP32: `cd firmware && pio device monitor` (115200 baud).
   conversa direto com o Android sem um app, e o caminho passa pelo Wi-Fi do celular.
 - **VPN no cliente:** VPNs como o NordVPN capturam o DNS, então o DNS captivo não pega.
   Use o IP `192.168.4.1` direto.
-- **`adbd` que só escuta em localhost** (outros aparelhos/versões): rode um relay sem
-  instalar app e troque `TARGET_PORT` para `8888`:
-  ```bash
-  adb shell nc -L -p 8888 nc 127.0.0.1 8080
-  ```
+- **`adbd` que só escuta em localhost** (outros aparelhos/versões): o `start.sh` detecta isso
+  e liga um relay sem instalar app (`adb shell nc -L -p 8888 nc 127.0.0.1 8080`). O ESP32 tenta
+  a 8080 e depois a 8888 automaticamente.
 - O Android não deixa o shell do adb trocar de rede (`cmd wifi connect-network` é
   bloqueado). A conexão ao AP precisa ser feita pela tela de Configurações.
 
@@ -88,5 +107,5 @@ Log do ESP32: `cd firmware && pio device monitor` (115200 baud).
 ```
 firmware/   firmware PlatformIO (Arduino) do ESP32
 server/     página de teste servida na 8080
-start.sh    configura o adb reverse e mostra o IP do celular
+start.sh    verifica/corrige o túnel, testa ponta a ponta e vigia reconexões
 ```

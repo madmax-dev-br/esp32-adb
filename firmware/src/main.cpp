@@ -24,15 +24,25 @@ Pair pairs[MAX_PAIRS];
 IPAddress target;            // cached phone IP (0.0.0.0 = unknown)
 uint8_t buf[BUF];
 
+// 8080: adb reverse port (when the phone's adbd listens on all interfaces).
+// 8888: fallback relay `adb shell nc -L -p 8888 nc 127.0.0.1 8080` for phones
+//       whose adbd binds the reverse port to localhost only.
+const uint16_t PORTS[] = {TARGET_PORT, 8888};
+uint16_t targetPort = TARGET_PORT;
+
 bool connectTarget(WiFiClient &out, IPAddress from) {
-  if (target != IPAddress(0, 0, 0, 0) && out.connect(target, TARGET_PORT, 1500)) return true;
-  // Probe DHCP range 192.168.4.2..21; the phone is the one answering on 8080.
-  for (int h = 2; h <= 21; h++) {
-    IPAddress ip(192, 168, 4, h);
-    if (out.connect(ip, TARGET_PORT, 200)) {
-      if (target != ip) Serial.printf("phone/target found at %s\n", ip.toString().c_str());
-      target = ip;
-      return true;
+  if (target != IPAddress(0, 0, 0, 0) && out.connect(target, targetPort, 1500)) return true;
+  // Probe DHCP range 192.168.4.2..21; the phone is the one answering.
+  for (uint16_t port : PORTS) {
+    for (int h = 2; h <= 21; h++) {
+      IPAddress ip(192, 168, 4, h);
+      if (out.connect(ip, port, 200)) {
+        if (target != ip || targetPort != port)
+          Serial.printf("phone/target found at %s:%u\n", ip.toString().c_str(), port);
+        target = ip;
+        targetPort = port;
+        return true;
+      }
     }
   }
   target = IPAddress(0, 0, 0, 0);
@@ -56,7 +66,7 @@ void accept(WiFiServer &srv) {
   c.setNoDelay(true); t.setNoDelay(true);
   pairs[s].a = c; pairs[s].b = t; pairs[s].on = true;
   Serial.printf("[%d] %s -> %s:%d\n", s, c.remoteIP().toString().c_str(),
-                target.toString().c_str(), TARGET_PORT);
+                target.toString().c_str(), targetPort);
 }
 
 // Move what is available from src to dst; returns false when src is finished.
